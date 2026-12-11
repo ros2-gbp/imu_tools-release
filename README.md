@@ -1,111 +1,137 @@
-IMU tools for ROS
-=================
+## Details
 
-Overview
---------
+The imu_filter_madgwick package is
+used to filter and fuse raw data from IMU devices. It fuses angular
+velocities, accelerations, and (optionally) magnetic readings from a
+generic IMU device into an orientation quaternion, and publishes the
+fused data on the `imu/data` topic. The package has been tested using
+the raw data output of a Phidgets IMU (Spatial 3/3/3) device. The
+package is a wrapper of Sebastian Madgwick's IMU filter \[1\].
 
-IMU-related filters and visualizers. The repository contains:
+## Supported devices
 
-* `imu_filter_madgwick`: a filter which fuses angular velocities,
-  accelerations, and (optionally) magnetic readings from a generic IMU
-  device into an orientation. Based on the work of [1].
+The filter should be general enough to use with any IMU which publishes
+angular velocities and linear accelerations (and optionally magnetic
+field).
 
-* `imu_complementary_filter`: a filter which fuses angular velocities,
-  accelerations, and (optionally) magnetic readings from a generic IMU
-  device into an orientation quaternion using a novel approach based on a
-  complementary fusion. Based on the work of [2].
+It has been tested with:
 
-* `rviz_imu_plugin` a plugin for rviz which displays `sensor_msgs/msg/Imu` messages
+[Phidgets Spatial 3/3/3](http://www.phidgets.com/products.php?product_id=1056_0)
 
-[1]: https://www.x-io.co.uk/open-source-imu-and-ahrs-algorithms/
+## Example
 
-[2]: https://www.mdpi.com/1424-8220/15/8/19302
+Here's an example of the non-ROS version of the code, courtesy of
+Sebastian Madgwick.
 
+[Youtube](https://www.youtube.com/watch?v=BXsGWoOMtmU)
 
-Installing
-----------
+Todo: similar video from rviz.
 
-### From binaries
+## ROS API
 
-This repo has been released into all current ROS1 and ROS2 distros. To install,
-simply:
+Two drivers are available: the standalone node `imu_filter_madgwick_node`
+and the component `ImuFilterMadgwickRos`. Their parameters and topics are
+identical. The launch file `launch/imu_filter.launch.py` runs the
+standalone node, and `launch/imu_filter_component.launch.py` loads the
+component into a component container; both load `config/imu_filter.yaml`.
 
-    sudo apt-get install ros-<YOUR_ROSDISTO>-imu-tools
+#### Subscribed Topics
 
-### From source (ROS1)
+- `imu/data_raw`
+  ([sensor_msgs/msg/Imu](https://docs.ros.org/en/rolling/p/sensor_msgs/msg/Imu.html)):
+  Message containing raw IMU data, including angular velocities and
+  linear accelerations.
+- `imu/mag`
+  ([sensor_msgs/msg/MagneticField](https://docs.ros.org/en/rolling/p/sensor_msgs/msg/MagneticField.html)):
+  \[optional\] Magnetic field vector.
 
-For ROS1 (noetic) instructions, see the noetic branch of this repository:
-<https://github.com/CCNYRoboticsLab/imu_tools/tree/noetic> (its README has
-the catkin workspace instructions).
+#### Published Topics
 
-### From source (ROS2)
+- `imu/data`
+  ([sensor_msgs/msg/Imu](https://docs.ros.org/en/rolling/p/sensor_msgs/msg/Imu.html)):
+  The fused Imu message, containing the orientation.
+- `imu/rpy/filtered`
+  ([geometry_msgs/msg/Vector3Stamped](https://docs.ros.org/en/rolling/p/geometry_msgs/msg/Vector3Stamped.html)):
+  *Debug only:* The roll, pitch and yaw angles corresponding to the
+  filtered orientation. Only published when `publish_debug_topics` is
+  `true`.
+- `imu/rpy/raw`
+  ([geometry_msgs/msg/Vector3Stamped](https://docs.ros.org/en/rolling/p/geometry_msgs/msg/Vector3Stamped.html)):
+  *Debug only:* The roll, pitch and yaw angles of the stateless
+  orientation estimate computed from the latest accelerometer and
+  magnetometer readings. Only published when `publish_debug_topics` is
+  `true` and magnetic field data is used (`use_mag` is `true`).
+- `imu/orientation_filtered`
+  ([geometry_msgs/msg/PoseStamped](https://docs.ros.org/en/rolling/p/geometry_msgs/msg/PoseStamped.html)):
+  *Debug only:* The filtered orientation as a pose in the fixed frame,
+  together with the position looked up from TF. Only published when
+  `publish_debug_topics` is `true`.
 
-Follow the steps from the ROS2 [Creating a
-workspace](https://docs.ros.org/en/rolling/Tutorials/Workspace/Creating-A-Workspace.html)
-documentation, but instead of cloning the sample repo, clone the proper branch
-of this repo instead:
+#### Parameters
 
-    git clone -b <YOUR_ROSDISTO> https://github.com/CCNYRoboticsLab/imu_tools.git
+##### Parameters that can be set at runtime
 
+The following parameters can be changed while the node is running, for
+example with `ros2 param set /imu_filter gain 0.2`.
 
-More info
----------
+- `gain` (`double`, default: `0.1`): Gain of the filter. Higher values
+  lead to faster convergence but more noise. Lower values lead to slower
+  convergence but smoother signal. Range: 0.0 to 1.0
+- `zeta` (`double`, default: `0.0`): Gyro drift gain (approx. rad/s).
+  Range: -1.0 to 1.0
+- `mag_bias_x` (`double`, default: `0.0`): Magnetometer bias (hard iron
+  correction), x component. Range: -10.0 to 10.0
+- `mag_bias_y` (`double`, default: `0.0`): Magnetometer bias (hard iron
+  correction), y component. Range: -10.0 to 10.0
+- `mag_bias_z` (`double`, default: `0.0`): Magnetometer bias (hard iron
+  correction), z component. Range: -10.0 to 10.0
+- `orientation_stddev` (`double`, default: `0.0`): Standard deviation
+  of the orientation estimate. Range: 0.0 to 100.0
 
-Each package is documented in its README.md:
+##### Read-only parameters (require restarting the node)
 
-* [imu_filter_madgwick](imu_filter_madgwick/README.md)
-* [imu_complementary_filter](imu_complementary_filter/README.md)
-* [rviz_imu_plugin](rviz_imu_plugin/README.md)
+- `world_frame` (`string`, default: `enu`): The world frame with
+  respect to which the orientation is indicated (see
+  [REP-145](https://github.com/paulbovbel/rep/blob/5b0c670130da8222ab28d5aba75dce5a26442ffe/rep-0145.rst)).
+  Valid values: `enu`, `nwu`, `ned`.
+- `use_mag` (`bool`, default: `true`): Whether to use the magnetic
+  field data in the data fusion.
+- `fixed_frame` (`string`, default: `odom`): The parent frame to be
+  used in `publish_tf`.
+- `publish_tf` (`bool`, default: `true`): Whether to publish a TF
+  transform that represents the orientation of the IMU, using the frame
+  specified in `fixed_frame` as the parent frame and the frame given
+  in the input imu message as the child frame.
+- `reverse_tf` (`bool`, default: `false`): If set to `true`,
+  publish transforms from `imu_frame` to `fixed frame` instead of
+  the other way around.
+- `constant_dt` (`double`, default: `0.0`): The dt to use; if 0.0
+  (default), compute dt dynamically from message headers.
+- `publish_debug_topics` (`bool`, default: `false`): If set to
+  `true`, publish the debug topics `imu/rpy/filtered`, `imu/rpy/raw`
+  and `imu/orientation_filtered`.
+- `stateless` (`bool`, default: `false`): If set to `true`, don't
+  publish a filtered orientation. Instead, publish the stateless
+  estimate of the orientation based on the latest accelerometer (and
+  optionally magnetometer) readings alone. Useful for debugging.
+- `remove_gravity_vector` (`bool`, default: `false`): If set to
+  `true`, subtract the gravity vector from the `linear_acceleration` field
+  in the published IMU message.
+- `time_jump_threshold` (`double`, default: `0.0`): Threshold in
+  seconds for detecting jumps back in time. If the ROS time jumps back
+  by more than this value, the filter is reset. With the default of
+  `0.0`, any jump back in time resets the filter.
+- `yaw_offset` (`double`, default: `0.0`): Yaw offset in radians that
+  is applied to the published orientation.
+- `declination` (`double`, default: `0.0`): Magnetic declination in
+  radians. It is subtracted from `yaw_offset` before the resulting yaw
+  offset is applied to the published orientation.
 
+## References
 
-What's next after filtering your IMU?
---------------------------------------
+\[1\] <http://www.x-io.co.uk/open-source-imu-and-ahrs-algorithms/>
 
-Once you have a filtered orientation from `imu_filter_madgwick` or
-`imu_complementary_filter`, a common next step is fusing it with wheel odometry
-(and optionally GPS) to produce a full `odom -> base_link` state estimate. Two
-ROS 2 packages that do this:
+## Bug Reports & Feature Requests
 
-* **[robot_localization](https://github.com/cra-ros-pkg/robot_localization)**:
-  well-established EKF/UKF state estimator, widely used across the ROS ecosystem.
-
-* **[FusionCore](https://github.com/manankharwar/fusioncore)**:
-  UKF with online gyro bias estimation (yaw drift compounds slower over long
-  runs), native GPS fusion for outdoor robots, and a numerically stable filter
-  that handles aggressive maneuvers without diverging. Available on apt for
-  Jazzy and Humble (`ros-jazzy-fusioncore`).
-
-Both take a filtered IMU topic as input.
-
-
-pre-commit formatting checks
-----------------------------
-
-This repo has a [pre-commit](https://pre-commit.com/) check that runs in CI.
-You can use this locally and set it up to run automatically before you commit
-something. To install, use apt:
-
-```bash
-sudo apt install pre-commit
-```
-
-To run over all the files in the repo manually:
-
-```bash
-pre-commit run -a
-```
-
-To run pre-commit automatically before committing in the local repo, install the git hooks:
-
-```bash
-pre-commit install
-```
-
-License
--------
-
-* `imu_filter_madgwick`: currently licensed as GPL, following the original implementation
-
-* `imu_complementary_filter`: BSD
-
-* `rviz_imu_plugin`: BSD
+We appreciate the time and effort spent submitting bug reports and
+feature requests.
