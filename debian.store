@@ -1,1 +1,1 @@
-{"base": "d4d4883", "parent": "debian/rolling/imu_filter_madgwick", "previous": "3aecf4e", "trim": "", "trimbase": ""}
+{"base": "b50f4542", "parent": "debian/rolling/imu_filter_madgwick", "previous": "ee130015", "trim": "", "trimbase": ""}
